@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IRWA 2026 – Part 4 report</title>
+<style>
+  @page { size: A4; margin: 17mm 16mm 17mm 16mm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #1a1a1a; }
+  h1 { font-size: 18pt; margin: 0 0 4px 0; color: #1f3b6e; }
+  h2 { font-size: 13pt; margin: 16px 0 6px 0; color: #1f3b6e; border-bottom: 1px solid #c9d3e6; padding-bottom: 2px; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 11px 0 4px 0; break-after: avoid; }
+  p { margin: 5px 0; text-align: justify; }
+  ul, ol { margin: 4px 0 6px 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  table { border-collapse: collapse; margin: 6px 0 8px 0; font-size: 9pt; width: 100%; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #c9ccd3; padding: 3px 6px; vertical-align: top; text-align: left; }
+  th { background: #eef2f8; }
+  code { font-family: Menlo, Consolas, monospace; font-size: 8.7pt; background: #f3f4f6; padding: 0 2px; }
+  figure { margin: 8px 0; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ddd; }
+  figcaption { font-size: 8.8pt; color: #555; margin-top: 2px; }
+  .meta td { border: none; padding: 1px 8px 1px 0; font-size: 9.8pt; }
+  .box { background: #f6f8fb; border-left: 3px solid #1f3b6e; padding: 5px 9px; margin: 6px 0; break-inside: avoid; }
+  .two { display: flex; gap: 10px; }
+  .two figure { flex: 1; }
+  .ans { font-size: 8.8pt; white-space: pre-wrap; font-family: Menlo, Consolas, monospace; background: #fafafa; border: 1px solid #e3e3e3; padding: 4px 6px; margin: 0; }
+  .bad { color: #b3261e; font-weight: 600; }
+  .good { color: #1e7a46; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>IRWA Final Project – Part 4: RAG, User Interface and Web Analytics</h1>
+<table class="meta">
+  <tr><td><b>Students</b></td><td>u233738, u233436, u232597</td></tr>
+  <tr><td><b>GitHub</b></td><td>https://github.com/victorbrull/irwa-search-engine</td></tr>
+  <tr><td><b>Tag</b></td><td><code>IRWA-2026-part-4</code> (web application in the repository root; scripts, results and this report in <code>project_progress/part_4/</code>)</td></tr>
+</table>
+
+<h2>1. Overview</h2>
+<p>In this part we turned the search engine of Parts 1–3 into a Flask web application with three blocks: a user
+interface (search page, results page, product page), a RAG system that summarises the results with an LLM, and a web
+analytics module (data collection, a star-schema data model and a dashboard). We did not change the algorithms of the
+previous parts. The web search engine imports the Part 1 pre-processing, the Part 2 inverted index and the Part 3
+rankers and adds what a real user needs on top of them (section 2.2). The README of <code>project_progress/part_4</code>
+explains how to install it, set the API key (<code>.env.example</code>) and run everything.</p>
+
+<h2>2. User interface and search</h2>
+<h3>2.1 Pages</h3>
+<table>
+  <tr><th style="width:20%">Page</th><th>What it shows</th></tr>
+  <tr><td>Search (<code>/</code>)</td><td>Central search box and an <i>Options</i> panel: ranking method (our score, BM25, TF-IDF + cosine, word2vec + cosine), maximum price, minimum rating, only products in stock, and the AI-summary mode (improved, baseline or off).</td></tr>
+  <tr><td>Results (<code>/search</code>)</td><td>The ranked products, with title, a <b>dynamic snippet</b> of the description (the window with most query terms), selling price, original price, discount, rating, stock, brand, sub-category, image, a link to the product on Flipkart and a link to the details page. It also shows how the query was interpreted (price constraints, filters) and warns when the search had to be relaxed. The AI summary is requested by the page <i>after</i> it is displayed (<code>/api/rag/&lt;query_id&gt;</code>), so the results appear immediately and the LLM latency (~0.5–1 s) does not block them.</td></tr>
+  <tr><td>Details (<code>/doc_details</code>)</td><td>Every field of the product: all images, category, the full brand (recovered from the URL in Part 1, with the truncated original shown too), seller, pid, description, the complete <code>product_details</code> table, and the link to the original website. It records the click and the dwell time (section 4).</td></tr>
+  <tr><td>Dashboard (<code>/dashboard</code>)</td><td>Key indicators and 13 charts with explanations (section 5). <code>/api/analytics</code> exports the raw tables.</td></tr>
+</table>
+<div class="two">
+  <figure><img src="figures/results.png"><figcaption>Figure 1. Results page: interpreted query (price ≤ ₹800), AI summary (improved RAG) and the first results.</figcaption></figure>
+  <figure><img src="figures/details.png"><figcaption>Figure 2. Product details page.</figcaption></figure>
+</div>
+
+<h3>2.2 The search function and its optimisation for real use</h3>
+<p><code>SearchEngine.search(query, method="custom", top_k=20, in_stock_only=False, max_price=None, min_rating=None)</code>
+(<code>myapp/search/search_engine.py</code>) runs the Part 3 pipeline: pre-processing of the query with the same Part 1 function used for the
+documents, conjunctive (AND) retrieval on the inverted index, and ranking of the matches. By default it uses our score from Part 3
+(BM25 × title coverage × offer quality × stock), which was the best ranking in that part. When we used it as a real user, we found
+several problems that the offline evaluation did not show, and fixed them without touching the earlier parts:</p>
+<ul>
+  <li><b>Price constraints in the query.</b> <i>"puma shoes under 500"</i> returned <b>0 results</b>, because the AND also required the words
+      <i>under</i> and <i>500</i>. <code>parse_query</code> now recognises <i>under/below/less than/up to X</i>, <i>above/over/more than X</i> and
+      <i>between X and Y</i> (with or without "rs"/"₹"). It removes them from the text and applies them as price filters. Words such as
+      <i>under armour</i> are kept, because the rule needs a number.</li>
+  <li><b>Relaxed search instead of an empty page.</b> If no product contains every term, the engine returns the products that contain all of them but one,
+      and says so (in the results page and in the RAG prompt). For example, no product contains <i>red</i>, <i>silk</i> and <i>saree</i>; the user now sees 42 related products and a warning,
+      instead of nothing. This is the "soft AND" analysed in Part 3, used only as a fallback.</li>
+  <li><b>Filters.</b> In stock only, maximum price, minimum rating, applied after the ranking.</li>
+  <li><b>Speed.</b> The corpus and the four engines (shared index) are built once when the server starts (~1 s from the processed corpus). A search takes about 1–30 ms (8.7 ms on average in the dashboard).</li>
+  <li><b>Same results for every method.</b> The method only changes the order. A test checks that the four methods return the same set of products (<code>test_part4.py</code>).</li>
+</ul>
+
+<h2>3. RAG</h2>
+<h3>3.1 Weaknesses of the baseline</h3>
+<p>The template RAG sends the top 20 results as <code>PID + title</code> with a generic prompt. We kept it unchanged as <i>baseline</i>, and it can still be selected
+in the interface. We found five weaknesses:</p>
+<ol>
+  <li><b>No product information.</b> Titles do not contain price, discount, rating, stock or material, so the model cannot compare offers. It either invents attributes or refuses.</li>
+  <li><b>No knowledge of how the query was interpreted.</b> The model does not know that a price filter was applied, or that the search was relaxed and the products may miss a word of the query.</li>
+  <li><b>"No good products" decided only by the model.</b> With zero results the LLM is still called (cost and latency), and nothing prevents it from citing a product that is not in the list.</li>
+  <li><b>Generic, unstable output.</b> There is no rule about grounding or length, and the API default temperature is used, so two runs on the same input can give opposite answers (section 3.3).</li>
+  <li><b>Too much, too uniform context.</b> 20 titles, many almost identical ("Full Sleeve Solid Women Sweatshirt" appears many times), give the model little to distinguish them.</li>
+</ol>
+<p>Note on the model: Groq no longer serves the template model <code>llama-3.1-8b-instant</code>, so both modes use <code>openai/gpt-oss-20b</code>. Both receive exactly the same ranked results, so the differences come only from the generation step.</p>
+
+<h3>3.2 Improvements</h3>
+<table>
+  <tr><th style="width:21%">Improvement</th><th style="width:37%">What we did</th><th>Pros</th><th>Cons</th></tr>
+  <tr><td><b>1. Rich product context</b></td>
+      <td>For each of the top <b>8</b> products: PID, title, full brand, price, original price and discount, rating, stock, sub-category, key details (fabric, fit, sleeve, colour, ideal for…) and the first 220 characters of the description.</td>
+      <td>The model can compare what a shopper compares. Claims can be checked against the data. Fewer but richer products, so the prompt stays short.</td>
+      <td>Longer prompt than titles only. If the best product is below position 8, the model never sees it (we rely on the ranking).</td></tr>
+  <tr><td><b>2. Query-aware, grounded prompt</b></td>
+      <td>The prompt includes the interpreted constraints (price range, filters, relaxed search, totals). It sets rules: only products from the list, always cite the PID, check every explicit requirement, prefer in-stock, never invent, and use a fixed short format (best choice + up to 2 alternatives + note). Temperature 0.2. A system message tells the model to use only the given data.</td>
+      <td>Answers are consistent across runs and easy to scan. Every recommendation is linked: the PIDs become links to the product page. Requirements broken by relaxed results are flagged.</td>
+      <td>A stricter prompt can make the model too cautious. The structured format is less "conversational".</td></tr>
+  <tr><td><b>3. "No good products" outside the model + PID validation</b></td>
+      <td>With 0 results the LLM is <b>not called</b>, and the user gets a deterministic suggestion (remove filters / use more general words). After generation, every 16-character PID in the answer is checked against the retrieved list, and invented ones are reported to the user.</td>
+      <td>No cost and no latency for empty searches; no chance of an invented product for them. Hallucinated products are caught.</td>
+      <td>The deterministic tip is generic. The PID check cannot detect a wrong <i>attribute</i> of a real product.</td></tr>
+</table>
+
+<h3>3.3 Examples: baseline vs improved</h3>
+<p>Produced with <code>rag_compare.py</code> (full outputs in <code>results/rag_comparison.md</code>; a first run is kept in <code>results/rag_comparison_run1.md</code>).
+We checked every price, rating and fabric mentioned against the corpus.</p>
+<table>
+  <tr><th style="width:17%">Query</th><th style="width:41%">Baseline</th><th>Improved</th></tr>
+  <tr><td><i>women full sleeve sweatshirt cotton</i> (496 results)</td>
+      <td><span class="bad">Run 1:</span> recommends SWSF…ZHG8BC, the most expensive of the top 5 (₹1,042), says it is "a soft cotton blend" (true, but it could not know: only titles were given), and calls the alternative "Solid" when it is "Printed".<br>
+          <span class="bad">Run 2, same input:</span> <i>"There are no good products that fit the request…"</i>, although 496 products match.</td>
+      <td><span class="good">Both runs</span> give the same answer: <b>[SWSFVN99TACJS4Z3]</b> Striped, ₹749, 4.7★, <b>pure cotton</b>; alternatives ₹799 / 4.0★ pure cotton and ₹647 / 4.7★ cotton blend. All facts are correct. It picks the pure-cotton, well-rated, cheaper item, which is what the query asks for (<i>cotton</i>).</td></tr>
+  <tr><td><i>men slim jeans blue</i> (224 results)</td>
+      <td>Picks the first result with a generic reason ("versatile for casual and semi-formal outfits"). It cannot mention price or rating, and run 2 proposes a <i>dark</i> blue alternative.</td>
+      <td>Same best product, but justified with data: ₹1,319, 5.0★, in stock, brand True Blue. Two alternatives with their real prices and ratings (₹1,199 / 4.3★ and ₹1,199 / 4.6★).</td></tr>
+  <tr><td><i>puma shoes under 1000</i> (2 results: socks)</td>
+      <td>"No good products" (correct).</td>
+      <td>"No good products" (correct), plus a suggestion. Here the model's suggestion is weak (it repeats the query), see limitations.</td></tr>
+  <tr><td><i>waterproof hiking boots for snow</i>, <i>xyzzy</i> (0 results)</td>
+      <td>The LLM is called anyway (~0.5 s each), and once the answer comes back wrapped in quotation marks.</td>
+      <td><b>No LLM call</b> (0 ms, no cost) and a concrete tip: use fewer or more general words.</td></tr>
+</table>
+<p>In these runs neither mode cited a PID outside the retrieved list, so the PID check was not triggered. It is still useful as a safeguard. The run-to-run variation of
+the baseline on the first query was the clearest problem we found: the same input produced a confident recommendation in one run and a refusal in the other.
+With product data and a low temperature, the improved version gave the same picks in both runs.</p>
+
+<h2>4. Web analytics: collection and storage</h2>
+<h3>4.1 What we collect</h3>
+<table>
+  <tr><th style="width:20%">Level</th><th>Data</th><th style="width:28%">How</th></tr>
+  <tr><td>HTTP requests</td><td>time, method, path, page (endpoint), status, referrer, server latency</td><td><code>before_request</code> / <code>after_request</code> hooks; static files and unknown URLs (e.g. <code>/favicon.ico</code>) are ignored</td></tr>
+  <tr><td>Queries</td><td>text, number of words and of index terms, terms, ranking method, filters, number of results, relaxed / zero results, latency, AI-summary mode, hour and weekday, mission</td><td>stored by the search route; the <code>query_id</code> is put in every result link</td></tr>
+  <tr><td>Results (clicks)</td><td>clicked product, related query, <b>rank</b> of the clicked product, time, <b>dwell time</b></td><td>details page with <code>qid</code> and <code>rank</code> parameters</td></tr>
+  <tr><td>User context</td><td>browser and version, OS, device (desktop / mobile / tablet / bot), IP, country and city (bonus), time of day, date</td><td>User-Agent parsed with <code>httpagentparser</code>; geolocation: local addresses are "Local network"; public ones are looked up with ip-api.com only if <code>GEOIP=1</code>, because that sends the IP to a third party</td></tr>
+  <tr><td>Sessions (bonus)</td><td>visitor, physical session, missions</td><td>see 4.3</td></tr>
+</table>
+<p><b>Dwell time</b> is the time between the click on a result and leaving the product page. The page sends it with <code>navigator.sendBeacon</code> when it is hidden, closed, or when
+the user clicks "back to results". If the beacon is lost, the time until the next request of the same session is used. The source of each value (<i>beacon</i>, <i>next click</i>, <i>next request</i>) is stored, so the two can be told apart.</p>
+
+<h3>4.2 Data model (star schema)</h3>
+<table>
+  <tr><th style="width:20%">Table</th><th>Columns</th></tr>
+  <tr><td><b>dim_session</b></td><td>session_id (PK), visitor_id, started_at, last_seen, ip, country, city, user_agent, browser, browser_version, os, device, n_requests</td></tr>
+  <tr><td><b>fact_request</b></td><td>request_id (PK), session_id (FK), ts, method, path, endpoint, status, referrer, latency_ms</td></tr>
+  <tr><td><b>fact_query</b></td><td>query_id (PK), session_id (FK), mission_id, ts, query, n_words, n_terms, terms, method, filters, n_results, relaxed, zero_results, latency_ms, rag_mode, hour, weekday</td></tr>
+  <tr><td><b>fact_click</b></td><td>click_id (PK), session_id (FK), query_id (FK), pid (FK → product corpus), rank, ts, dwell_s, dwell_source</td></tr>
+  <tr><td><b>dim_product</b></td><td>the corpus itself (pid → title, brand, price, rating…)</td></tr>
+</table>
+<p>As the statement allows, the tables are kept in memory (<code>AnalyticsData</code>). Optionally, <code>ANALYTICS_FILE</code> saves them to a JSON file after every request and loads them at start-up,
+so the data survives restarts. <code>/api/analytics</code> exports the four tables as JSON.</p>
+
+<h3>4.3 Sessions and missions</h3>
+<ul>
+  <li><b>Visitor:</b> random id in the (permanent) Flask session cookie, so it survives browser restarts. A visitor can therefore have several sessions, which is what a <i>research mission</i> over several days needs.</li>
+  <li><b>Physical session (sit-down):</b> a new session starts after 30 minutes without requests.</li>
+  <li><b>Mission (logical session):</b> a query continues the mission of the previous query of the same session if they share at least one pre-processed term and are less than 10 minutes apart.
+      E.g. <i>men slim jeans</i> → <i>men slim jeans blue</i> is one mission; <i>red silk saree</i> starts a new one. A simple, explainable rule. Its limit is that refinements with no common word (synonyms) start a new mission.</li>
+</ul>
+
+<h2>5. Dashboard</h2>
+<p>The dashboard (Figures 3a and 3b) starts with 12 key indicators. These are visitors, sessions, searches (and per session), missions and clicks. Then:</p>
+<ul>
+  <li><b>click-through rate</b>: share of searches with at least one click;</li>
+  <li><b>zero-result rate</b> and <b>relaxed-search rate</b>;</li>
+  <li><b>mean clicked position</b> and the <b>MRR of clicks</b>: 1/rank of the first click, averaged over searches, which is the online counterpart of the MRR of Part 2;</li>
+  <li>average <b>dwell time</b>, average query length, search latency and session duration.</li>
+</ul>
+<p>Each of the 13 charts has an explanation below it: searches by hour, most frequent queries, query length, CTR by ranking method,
+outcome of the searches (all terms / relaxed / none), clicks by position (position bias), dwell-time distribution, most clicked products, browsers, operating systems, devices,
+queries and missions per session, and traffic over time per page. The charts are built with Altair on the server and drawn with vega-embed in the page.</p>
+<div class="box"><b>Simulated traffic.</b> The numbers in Figure 3 come from <code>simulate_traffic.py</code>, which plays 40 visitors with different browsers and devices against the running server. They follow missions,
+click results with a 1/rank position bias, and send dwell times. This shows that the collection and the dashboard work end-to-end. They are <b>not</b> findings about real users.
+For the same reason, all the searches fall in the same hour and the sessions last less than a minute.</div>
+<figure><img src="figures/dashboard_top.png" style="width: 92%"><figcaption>Figure 3a. Dashboard after 40 simulated visitors: key indicators (44 visitors, 68 searches, 58 clicks, CTR 66 %, 15 % relaxed searches, mean clicked position 5.1, average dwell 53 s) and the first charts.</figcaption></figure>
+<figure><img src="figures/dashboard_middle.png" style="width: 92%"><figcaption>Figure 3b. Outcome of the searches, clicks by position (the 1/rank bias of the simulation is visible), dwell time and most clicked products. The full page is in <code>figures/dashboard.png</code>.</figcaption></figure>
+
+<h2>6. Limitations</h2>
+<ul>
+  <li><b>RAG suggestions.</b> The improved RAG gives correct and stable recommendations, but when it refuses, its suggestion is sometimes weak (for <i>puma shoes under 1000</i> it repeated the query). The real problem is upstream: the AND matched <i>shoe</i> in the description of socks.</li>
+  <li><b>Only checks PIDs.</b> The validation catches invented products, not wrong attributes. In one run the model described a ₹799 product as "cheaper" than the ₹749 one.</li>
+  <li><b>Analytics.</b> In memory by default, so a restart (or Flask's debug reloader) empties it unless <code>ANALYTICS_FILE</code> is set. Missions use a lexical rule. Geolocation is off by default.</li>
+  <li><b>Images.</b> The images are loaded from the original Flipkart URLs of 2021. If they disappear, the page hides them.</li>
+</ul>
+
+<h2>AI usage statement</h2>
+<p>We used Claude (Anthropic) as an assistant in this part: to help write and debug the Flask routes, the search-engine wrapper, the analytics module and the templates, to suggest RAG
+improvements and the traffic simulation, and to draft parts of this report. We ran all the code ourselves, checked the RAG examples against the corpus, and reviewed and edited the text.
+We are responsible for the decisions explained here.</p>
+
+</body>
+</html>
