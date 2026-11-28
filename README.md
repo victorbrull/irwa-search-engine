@@ -1,4 +1,28 @@
-# Information Retrieval and Web Analytics (IRWA) - Final Project template
+# Information Retrieval and Web Analytics (IRWA) - Final Project
+
+**Group:** U233738, U233436, U232597
+
+| Part | Where | Tag |
+|---|---|---|
+| 1 – Text processing and EDA | [`project_progress/part_1`](project_progress/part_1) | `IRWA-2026-part-1` |
+| 2 – Indexing and evaluation | [`project_progress/part_2`](project_progress/part_2) | `IRWA-2026-part-2` |
+| 3 – Ranking and filtering | [`project_progress/part_3`](project_progress/part_3) | `IRWA-2026-part-3` |
+| 4 – RAG, user interface and web analytics | web app in the root (`web_app.py`, `myapp/`, `templates/`) + [`project_progress/part_4`](project_progress/part_4) | `IRWA-2026-part-4` |
+
+Each part folder has its own `README.md` with the steps to reproduce it.
+
+
+## Web application, Part 4
+```bash
+python3.13 -m venv irwa_venv && source irwa_venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then put your Groq API key in .env (never commit .env)
+python web_app.py           # http://localhost:8088
+```
+
+
+----
+## Original template description
 
 <table>
   <tr>
@@ -37,7 +61,7 @@
 Open a terminal console and execute:
 ```
 cd <your preferred projects root directory>
-git clone https://github.com/trokhymovych/irwa-search-engine.git
+git clone https://github.com/victorbrull/irwa-search-engine
 ```
 
 ## Setting up the Python environment (only for the first time you run the project)

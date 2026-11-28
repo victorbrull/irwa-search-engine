@@ -1,18 +1,59 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Document Detail - IRWA Search Engine</title>
-</head>
-<body>
-<div><a href="/" >Home</a></div>
-<div><a href="/stats" >Stats</a></div>
-<div><a href="/dashboard" >Dashboard</a></div>
-<h1>Document Detail Page</h1>
-<p>This is a placeholder for document details.</p>
-<p>Here you can display more information about the document.</p>
-<p>For example, you might show the full text of the document, metadata, or other relevant details.</p>
-<p>You can also include links to related documents or resources.</p>
-<p>Feel free to customize this page to fit the needs of your application.</p>
-</body>
-</html>
+{% extends "base.html" %}
+{% block page_title %}{{ page_title }}{% endblock %}
+{% block container_class %}wide{% endblock %}
+{% block content %}
+    <div class="mb-3"><a href="{{ back_url }}" id="back-link">← Back to {{ 'results for “' ~ query ~ '”' if query else 'search' }}</a></div>
+    <div class="row">
+        <div class="col-md-4 mb-3">
+            {% if doc.images %}
+                <img class="detail-img" src="{{ doc.images[0]|replace('/128/128/', '/416/416/') }}" alt="" referrerpolicy="no-referrer">
+                <div class="d-flex flex-wrap mt-2">
+                    {% for img in doc.images[1:5] %}<img class="detail-thumb" src="{{ img }}" alt="" referrerpolicy="no-referrer">{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+        <div class="col-md-8">
+            <div class="result-rank">{{ doc.category }} › {{ doc.sub_category }}</div>
+            <h3>{{ doc.title }}</h3>
+            <div class="result-price mb-2">
+                {% if doc.selling_price %}<strong class="big-price">₹{{ '{:,.0f}'.format(doc.selling_price) }}</strong>{% endif %}
+                {% if doc.actual_price and doc.discount %}<span class="old-price">₹{{ '{:,.0f}'.format(doc.actual_price) }}</span>
+                    <span class="discount">{{ '%.0f' % doc.discount }}% off</span>{% endif %}
+                {% if doc.average_rating %}<span class="rating">★ {{ doc.average_rating }}</span>{% else %}<span class="text-muted small">no ratings yet</span>{% endif %}
+                {% if doc.out_of_stock %}<span class="badge badge-secondary">Out of stock</span>{% else %}<span class="badge badge-success">In stock</span>{% endif %}
+            </div>
+            <table class="table table-sm detail-table">
+                <tr><th>Brand</th><td>{{ brand_full or doc.brand or '—' }}{% if doc.brand and brand_full and brand_full|lower != doc.brand|lower %} <span class="text-muted small">(listed as “{{ doc.brand }}”)</span>{% endif %}</td></tr>
+                <tr><th>Seller</th><td>{{ doc.seller or '—' }}</td></tr>
+                <tr><th>Product id</th><td><code>{{ doc.pid }}</code></td></tr>
+            </table>
+            <p>{{ doc.description or 'No description available.' }}</p>
+            {% if doc.product_details %}
+                <h5>Product details</h5>
+                <table class="table table-sm table-striped detail-table">
+                    {% for key, value in doc.product_details.items() %}<tr><th>{{ key }}</th><td>{{ value }}</td></tr>{% endfor %}
+                </table>
+            {% endif %}
+            <a class="btn btn-primary" href="{{ doc.url }}" target="_blank" rel="noopener">View on Flipkart ↗</a>
+            {% if rank %}<span class="small text-muted ml-2">You opened result #{{ rank }}{% if query %} of “{{ query }}”{% endif %}.</span>{% endif %}
+        </div>
+    </div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Dwell time: time spent on this page after the click on a result, sent once when the user leaves the page.
+(function () {
+    var start = Date.now(), sent = false, clickId = {{ click_id }};
+    function send() {
+        if (sent) return;
+        sent = true;
+        var body = JSON.stringify({click_id: clickId, seconds: (Date.now() - start) / 1000});
+        if (navigator.sendBeacon) navigator.sendBeacon("/track/dwell", new Blob([body], {type: "application/json"}));
+        else fetch("/track/dwell", {method: "POST", body: body, keepalive: true, headers: {"Content-Type": "application/json"}});
+    }
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") send(); });
+    window.addEventListener("pagehide", send);
+    document.getElementById("back-link").addEventListener("click", send);
+})();
+</script>
+{% endblock %}

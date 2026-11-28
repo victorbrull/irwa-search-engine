@@ -1,15 +1,13 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
 {% block content %}
-    <h2>Quick Stats</h2>
-    <h4>Clicked docs:</h4>
-
+    <h3>Clicked products</h3>
+    {% if not clicks_data %}<p class="text-muted">No clicks yet. Search something and open a result.</p>{% endif %}
     {% for doc in clicks_data %}
-        <div class="pb-3">
-            <div class="">
-                <span class="text-dark"> ({{ doc.count }} visits) </span> — id: {{ doc.pid }} — {{ doc.title }} - {{ doc.description }}
-            </div>
+        <div class="pb-2">
+            <span class="badge badge-dark">{{ doc.count }} visit{{ 's' if doc.count != 1 }}</span>
+            <a href="/doc_details?pid={{ doc.pid }}">{{ doc.title }}</a>
+            <span class="text-muted small"> · {{ doc.pid }}</span>
         </div>
-        <hr>
     {% endfor %}
 {% endblock %}

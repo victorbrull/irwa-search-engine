@@ -1,27 +1,92 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
+{% block container_class %}wide{% endblock %}
 {% block content %}
-    Found <strong>{{ found_counter }}</strong> results...
-    <hr>
-    {% if rag_response %}
-        <div class="mb-4 p-3" style="border: 1px solid #ccc; border-radius: 5px; background-color: #f9f9f9;">
-            <h5>AI-Generated Summary:</h5>
-            <p>{{ rag_response }}</p>
+    {% include "_search_form.html" %}
+
+    <div class="results-meta">
+        <strong>{{ found_counter }}</strong> products for <em>“{{ search.query }}”</em>
+        · ranked with {{ methods[search.method] }} · {{ '%.0f' % search.elapsed_ms }} ms
+        {% if search.filters %}
+            <div class="small mt-1">Understood:
+                {% if search.filters.min_price is defined %}<span class="badge badge-light">price ≥ ₹{{ '%.0f' % search.filters.min_price }}</span>{% endif %}
+                {% if search.filters.max_price is defined %}<span class="badge badge-light">price ≤ ₹{{ '%.0f' % search.filters.max_price }}</span>{% endif %}
+                {% if search.filters.min_rating is defined %}<span class="badge badge-light">rating ≥ {{ search.filters.min_rating }}</span>{% endif %}
+                {% if search.filters.in_stock_only %}<span class="badge badge-light">in stock</span>{% endif %}
+                {% if search.text != search.query %}<span class="badge badge-light">searched words: “{{ search.text }}”</span>{% endif %}
+            </div>
+        {% endif %}
+    </div>
+    {% if search.relaxed %}
+        <div class="alert alert-warning small">No product contains every word of your query. These products contain all of them but one.</div>
+    {% endif %}
+
+    {% if rag_mode != 'off' %}
+        <div id="rag-box" class="rag-box" data-url="{{ url_for('rag_summary', query_id=query_id) }}">
+            <div class="d-flex justify-content-between"><h5 class="mb-2">AI summary</h5>
+                <span class="small text-muted">{{ rag_modes[rag_mode] }} RAG</span></div>
+            <div id="rag-text" class="rag-text text-muted">Generating a summary of the results…</div>
         </div>
     {% endif %}
-    <hr>
-    {% for item in results_list %}
-        <div class="pb-3">
-            <div class="doc-title">
-                <a href="{{ item.url }}">{{ item.title }}...
-                </a>
-            </div>
-            <div class="doc-desc">
-                {{ item.doc_date }} — {{ item.description }}
-            </div>
 
+    {% if not results_list %}
+        <div class="empty-results">
+            <h5>No products found</h5>
+            <p class="text-muted">Try fewer or more general words, or remove the filters.</p>
         </div>
+    {% endif %}
 
+    {% for item in results_list %}
+        <div class="result">
+            <div class="result-img">
+                {% if item.image %}<img src="{{ item.image }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">{% endif %}
+            </div>
+            <div class="result-body">
+                <div class="result-rank">#{{ item.rank }} · {{ item.brand or 'Unknown brand' }} · {{ item.sub_category }}</div>
+                <a class="doc-title" href="{{ item.details_url }}">{{ item.title }}</a>
+                <div class="result-price">
+                    {% if item.price %}<strong>₹{{ '{:,.0f}'.format(item.price) }}</strong>{% endif %}
+                    {% if item.actual_price and item.discount %}<span class="old-price">₹{{ '{:,.0f}'.format(item.actual_price) }}</span>
+                        <span class="discount">{{ '%.0f' % item.discount }}% off</span>{% endif %}
+                    {% if item.rating %}<span class="rating">★ {{ item.rating }}</span>{% else %}<span class="text-muted small">no ratings</span>{% endif %}
+                    {% if item.out_of_stock %}<span class="badge badge-secondary">Out of stock</span>{% else %}<span class="badge badge-success">In stock</span>{% endif %}
+                </div>
+                <div class="doc-desc">
+                    {% if item.has_description %}{{ item.snippet }}{% else %}<span class="text-muted">{{ [item.fabric, item.color]|select|join(' · ') or 'No description' }}</span>{% endif %}
+                </div>
+                <div class="small mt-1">
+                    <a href="{{ item.details_url }}">Details</a> ·
+                    <a href="{{ item.url }}" target="_blank" rel="noopener">View on Flipkart ↗</a>
+                    <span class="text-muted"> · score {{ item.score }}</span>
+                </div>
+            </div>
+        </div>
     {% endfor %}
+    {% if found_counter > results_list|length %}
+        <div class="centered"><a class="btn btn-outline-secondary" href="{{ more_url }}">Show more results</a></div>
+    {% endif %}
 {% endblock %}
-
+{% block scripts %}
+<script>
+(function () {
+    var box = document.getElementById("rag-box");
+    if (!box) return;
+    function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function render(text) {
+        var html = esc(text)
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\[?\b([A-Z0-9]{16})\b\]?/g, function (m, pid) {
+                return '<a href="/doc_details?pid=' + pid + '&qid={{ query_id }}">[' + pid + ']</a>';
+            });
+        return html.split(/\n+/).map(function (l) { return "<p>" + l + "</p>"; }).join("");
+    }
+    fetch(box.dataset.url).then(function (r) { return r.json(); }).then(function (data) {
+        var el = document.getElementById("rag-text");
+        el.classList.remove("text-muted");
+        el.innerHTML = render(data.text || "");
+    }).catch(function () {
+        document.getElementById("rag-text").textContent = "The summary could not be generated.";
+    });
+})();
+</script>
+{% endblock %}

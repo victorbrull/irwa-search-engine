@@ -1,31 +1,64 @@
 {% extends "base.html" %}
 {% block page_title %}{{ page_title }}{% endblock %}
-
+{% block container_class %}wide{% endblock %}
 {% block header %}
-    <!-- Next tag loads Charts.js https://www.chartjs.org/docs/latest/ -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.6.2/chart.min.js"
-            integrity="sha512-tMabqarPtykgDtdtSqCL3uLVM0gS1ZkUAVhRFu1vSEFgvB73niFQWJuvviDyBGBH22Lcau4rHB5p2K2T0Xvr6Q=="
-            crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega@5.30.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@5.21.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@6.26.0"></script>
 {% endblock %}
-
 {% block content %}
+    <h3>Usage dashboard</h3>
+    <p class="text-muted small">Collected while the application runs (in memory{% if persistence %}, also saved to the analytics JSON file{% endif %}).
+        Raw tables of the star schema: <a href="/api/analytics">/api/analytics</a>.</p>
 
-    <!--
-    Examples of what to show in Dashboard:
+    <div class="kpi-grid">
+        {% set cards = [
+            ("Visitors", kpis.visitors, "different browsers (visitor cookie)"),
+            ("Sessions", kpis.sessions, "sit-downs, 30 min inactivity timeout"),
+            ("Searches", kpis.queries, kpis.queries_per_session ~ " per session"),
+            ("Missions", kpis.missions, "groups of related queries"),
+            ("Clicks", kpis.clicks, "on results"),
+            ("Click-through rate", kpis.ctr ~ " %", "searches with ≥ 1 click"),
+            ("Zero results", kpis.zero_rate ~ " %", kpis.relaxed_rate ~ " % needed relaxed search"),
+            ("Mean clicked position", kpis.mean_click_rank, "MRR of clicks " ~ kpis.mrr),
+            ("Avg. dwell time", kpis.avg_dwell ~ " s", "on product pages"),
+            ("Avg. query length", kpis.avg_terms, "words"),
+            ("Search latency", kpis.avg_latency ~ " ms", "retrieval + ranking"),
+            ("Avg. session", kpis.avg_session_min ~ " min", kpis.requests ~ " requests in total"),
+        ] %}
+        {% for title, value, note in cards %}
+            <div class="kpi"><div class="kpi-title">{{ title }}</div><div class="kpi-value">{{ value }}</div><div class="kpi-note">{{ note }}</div></div>
+        {% endfor %}
+    </div>
 
-    - Ranking of visited documents (from results page)
-    - Visitor's preferred browsers
-    - Visitor's city (from IP)
-    - preferred queries ranking
-    - preferred terms
-    - etc.
+    {% if not charts %}
+        <p class="text-muted mt-4">No data yet: run some searches and open some results, then reload this page.</p>
+    {% endif %}
+    <div class="chart-grid">
+        {% for chart in charts %}
+            <div class="chart-card">
+                <h6>{{ chart.title }}</h6>
+                <div id="chart-{{ chart.id }}" class="chart"></div>
+                <p class="small text-muted mb-0">{{ chart.text }}</p>
+            </div>
+        {% endfor %}
+    </div>
 
-    -->
-
-    <h3>Dashboard</h3>
-    <iframe src="/plot_number_of_views" width="600" height="400" style="border: none;"></iframe>
-
-
+    {% if recent %}
+        <h5 class="mt-4">Latest searches</h5>
+        <table class="table table-sm small">
+            <tr><th>Time</th><th>Query</th><th>Ranking</th><th>Results</th><th>Session</th><th>Mission</th></tr>
+            {% for r in recent %}
+                <tr><td>{{ r.time }}</td><td>{{ r.query }}</td><td>{{ r.method }}</td>
+                    <td>{{ r.n_results }}{% if r.relaxed %} (relaxed){% endif %}</td><td>{{ r.session }}</td><td>{{ r.mission }}</td></tr>
+            {% endfor %}
+        </table>
+    {% endif %}
 {% endblock %}
-
-
+{% block scripts %}
+<script>
+    {% for chart in charts %}
+        vegaEmbed("#chart-{{ chart.id }}", {{ chart.spec|safe }}, {actions: false});
+    {% endfor %}
+</script>
+{% endblock %}
