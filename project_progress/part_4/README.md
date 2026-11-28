@@ -13,8 +13,8 @@ This folder contains the scripts, results and report of Part 4.
 |---|---|
 | `../../web_app.py` | Flask application: routes, analytics hooks, AI-summary endpoint |
 | `../../myapp/search/search_engine.py` | `SearchEngine.search(query, method, top_k, in_stock_only, max_price, min_rating)`: Parts 1–3 pipeline + query understanding (price constraints), relaxed search and filters |
-| `../../myapp/generation/rag.py` | RAG: the template baseline (unchanged) and our improved version (3 improvements) |
-| `../../myapp/analytics/analytics_data.py` | Data collection, star-schema storage (in memory, optional JSON file), KPIs and charts of the dashboard |
+| `../../myapp/generation/rag.py` | RAG: the template baseline (unchanged) and our improved version |
+| `../../myapp/analytics/analytics_data.py` | Data collection, star-schema storage (in memory, JSON file), KPIs and charts of the dashboard |
 | `../../templates/` | Pages: search (`index.html`), results, product details, dashboard, clicked products |
 | `rag_compare.py` | Baseline vs improved RAG on the same queries → `results/rag_comparison.md` / `.json` (examples of the report) |
 | `simulate_traffic.py` | Simulated visitors (different browsers/devices, missions, clicks with position bias, dwell time) to fill the dashboard |
@@ -24,7 +24,7 @@ This folder contains the scripts, results and report of Part 4.
 
 ## How to run the web application
 
-1. Environment, as in the previous parts (Python ≥ 3.12; we used **Python 3.13**, `scipy==1.18.1` does not install on 3.11):
+1. Environment, as in the previous parts (Python ≥ 3.12):
    ```bash
    python3.13 -m venv irwa_venv
    source irwa_venv/bin/activate

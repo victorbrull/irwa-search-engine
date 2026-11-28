@@ -16,21 +16,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, ROOT)
 
-from dotenv import load_dotenv  # noqa: E402
+from dotenv import load_dotenv
 
 load_dotenv(os.path.join(ROOT, ".env"))
 
-from myapp.generation.rag import RAGGenerator  # noqa: E402
-from myapp.search.load_corpus import load_corpus  # noqa: E402
-from myapp.search.search_engine import SearchEngine  # noqa: E402
+from myapp.generation.rag import RAGGenerator
+from myapp.search.load_corpus import load_corpus
+from myapp.search.search_engine import SearchEngine
 
 DEFAULT_QUERIES = [
-    "women full sleeve sweatshirt cotton",     # validation query 1 of the project
-    "men slim jeans blue",                     # validation query 2 of the project
-    "puma shoes under 1000",                   # price constraint written in the query
-    "red silk saree",                          # no product has every word: relaxed search
-    "waterproof hiking boots for snow",        # need the collection cannot satisfy well
-    "xyzzy",                                   # no results at all
+    "women full sleeve sweatshirt cotton", # validation query 1 of the project
+    "men slim jeans blue",                 # validation query 2 of the project
+    "puma shoes under 1000",               # price constraint written in the query
+    "red silk saree",                      # no product has every word: relaxed search
+    "waterproof hiking boots for snow",    # need the collection cannot satisfy well
+    "xyzzy",                               # no results at all
 ]
 
 
@@ -48,7 +48,7 @@ def main() -> None:
         for mode in ("baseline", "improved"):
             result = rag.summarize(query, docs, search, mode=mode)
             row[mode] = result
-            time.sleep(1.5)            # stay below the free-tier rate limit
+            time.sleep(1.5)    # stay below the free-tier rate limit
         rows.append(row)
         print(f"== {query} ({search.total} results{', relaxed' if search.relaxed else ''})")
         print("-- baseline:\n" + row["baseline"]["text"] + "\n-- improved:\n" + row["improved"]["text"] + "\n")

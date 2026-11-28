@@ -64,7 +64,7 @@ def visit(base: str, rng: random.Random, verbose: bool) -> None:
             return r.read().decode("utf-8", "replace")
 
     get("/")
-    for _ in range(rng.choice([1, 1, 2])):                       # missions in this sit-down
+    for _ in range(rng.choice([1, 1, 2])):     # missions in this sit-down
         mission = rng.choice(MISSIONS)
         steps = mission[: rng.randint(1, len(mission))]
         method = rng.choice(METHODS)

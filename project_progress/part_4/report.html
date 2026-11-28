@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>IRWA 2026 – Part 4 report</title>
+<title>IRWA 2026 - Part 4 report</title>
 <style>
   @page { size: A4; margin: 17mm 16mm 17mm 16mm; }
   body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 10.2pt; line-height: 1.42; color: #1a1a1a; }
@@ -31,15 +31,15 @@
 </head>
 <body>
 
-<h1>IRWA Final Project – Part 4: RAG, User Interface and Web Analytics</h1>
+<h1>IRWA Final Project - Part 4: RAG, User Interface and Web Analytics</h1>
 <table class="meta">
   <tr><td><b>Students</b></td><td>u233738, u233436, u232597</td></tr>
   <tr><td><b>GitHub</b></td><td>https://github.com/victorbrull/irwa-search-engine</td></tr>
-  <tr><td><b>Tag</b></td><td><code>IRWA-2026-part-4</code> (web application in the repository root; scripts, results and this report in <code>project_progress/part_4/</code>)</td></tr>
+  <tr><td><b>Tag</b></td><td><code>IRWA-2026-part-4</code></td></tr>
 </table>
 
 <h2>1. Overview</h2>
-<p>In this part we turned the search engine of Parts 1–3 into a Flask web application with three blocks: a user
+<p>In this part we turned the search engine of Parts 1-3 into a Flask web application with three blocks: a user
 interface (search page, results page, product page), a RAG system that summarises the results with an LLM, and a web
 analytics module (data collection, a star-schema data model and a dashboard). We did not change the algorithms of the
 previous parts. The web search engine imports the Part 1 pre-processing, the Part 2 inverted index and the Part 3
@@ -51,7 +51,7 @@ explains how to install it, set the API key (<code>.env.example</code>) and run 
 <table>
   <tr><th style="width:20%">Page</th><th>What it shows</th></tr>
   <tr><td>Search (<code>/</code>)</td><td>Central search box and an <i>Options</i> panel: ranking method (our score, BM25, TF-IDF + cosine, word2vec + cosine), maximum price, minimum rating, only products in stock, and the AI-summary mode (improved, baseline or off).</td></tr>
-  <tr><td>Results (<code>/search</code>)</td><td>The ranked products, with title, a <b>dynamic snippet</b> of the description (the window with most query terms), selling price, original price, discount, rating, stock, brand, sub-category, image, a link to the product on Flipkart and a link to the details page. It also shows how the query was interpreted (price constraints, filters) and warns when the search had to be relaxed. The AI summary is requested by the page <i>after</i> it is displayed (<code>/api/rag/&lt;query_id&gt;</code>), so the results appear immediately and the LLM latency (~0.5–1 s) does not block them.</td></tr>
+  <tr><td>Results (<code>/search</code>)</td><td>The ranked products, with title, a <b>dynamic snippet</b> of the description (the window with most query terms), selling price, original price, discount, rating, stock, brand, sub-category, image, a link to the product on Flipkart and a link to the details page. It also shows how the query was interpreted (price constraints, filters) and warns when the search had to be relaxed. The AI summary is requested by the page <i>after</i> it is displayed (<code>/api/rag/&lt;query_id&gt;</code>), so the results appear immediately and the LLM latency (approx. 0.5 - 1 s) does not block them.</td></tr>
   <tr><td>Details (<code>/doc_details</code>)</td><td>Every field of the product: all images, category, the full brand (recovered from the URL in Part 1, with the truncated original shown too), seller, pid, description, the complete <code>product_details</code> table, and the link to the original website. It records the click and the dwell time (section 4).</td></tr>
   <tr><td>Dashboard (<code>/dashboard</code>)</td><td>Key indicators and 13 charts with explanations (section 5). <code>/api/analytics</code> exports the raw tables.</td></tr>
 </table>
@@ -64,7 +64,7 @@ explains how to install it, set the API key (<code>.env.example</code>) and run 
 <p><code>SearchEngine.search(query, method="custom", top_k=20, in_stock_only=False, max_price=None, min_rating=None)</code>
 (<code>myapp/search/search_engine.py</code>) runs the Part 3 pipeline: pre-processing of the query with the same Part 1 function used for the
 documents, conjunctive (AND) retrieval on the inverted index, and ranking of the matches. By default it uses our score from Part 3
-(BM25 × title coverage × offer quality × stock), which was the best ranking in that part. When we used it as a real user, we found
+(BM25 x title coverage x offer quality x stock), which was the best ranking in that part. When we used it as a real user, we found
 several problems that the offline evaluation did not show, and fixed them without touching the earlier parts:</p>
 <ul>
   <li><b>Price constraints in the query.</b> <i>"puma shoes under 500"</i> returned <b>0 results</b>, because the AND also required the words
@@ -75,7 +75,7 @@ several problems that the offline evaluation did not show, and fixed them withou
       and says so (in the results page and in the RAG prompt). For example, no product contains <i>red</i>, <i>silk</i> and <i>saree</i>; the user now sees 42 related products and a warning,
       instead of nothing. This is the "soft AND" analysed in Part 3, used only as a fallback.</li>
   <li><b>Filters.</b> In stock only, maximum price, minimum rating, applied after the ranking.</li>
-  <li><b>Speed.</b> The corpus and the four engines (shared index) are built once when the server starts (~1 s from the processed corpus). A search takes about 1–30 ms (8.7 ms on average in the dashboard).</li>
+  <li><b>Speed.</b> The corpus and the four engines (shared index) are built once when the server starts (almost 1s from the processed corpus). A search takes about 1-30ms (8.7ms on average in the dashboard).</li>
   <li><b>Same results for every method.</b> The method only changes the order. A test checks that the four methods return the same set of products (<code>test_part4.py</code>).</li>
 </ul>
 
@@ -191,9 +191,11 @@ For the same reason, all the searches fall in the same hour and the sessions las
 </ul>
 
 <h2>AI usage statement</h2>
-<p>We used Claude (Anthropic) as an assistant in this part: to help write and debug the Flask routes, the search-engine wrapper, the analytics module and the templates, to suggest RAG
-improvements and the traffic simulation, and to draft parts of this report. We ran all the code ourselves, checked the RAG examples against the corpus, and reviewed and edited the text.
-We are responsible for the decisions explained here.</p>
+<p>We used Claude (Anthropic) as a support tool. For the report, Claude helped us draft its structure. 
+We wrote the content ourselves, and Claude then reviewed our text to fix grammar mistakes and improve the wording and readability. 
+For the code (Flask routes, search-engine wrapper, analytics module, templates, RAG and traffic simulation), we wrote it ourselves, 
+asked Claude how to approach specific problems when we were stuck, and at the end asked it to review our code and point out errors. 
+We ran all the code ourselves, checked the RAG examples against the corpus, and are responsible for every result and decision explained here.</p>
 
 </body>
 </html>

@@ -8,9 +8,9 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, ROOT)
 
-from myapp.analytics.analytics_data import AnalyticsData, parse_user_agent  # noqa: E402
-from myapp.generation.rag import NO_GOOD, RAGGenerator  # noqa: E402
-from myapp.search.search_engine import SearchEngine, parse_query  # noqa: E402
+from myapp.analytics.analytics_data import AnalyticsData, parse_user_agent
+from myapp.generation.rag import NO_GOOD, RAGGenerator
+from myapp.search.search_engine import SearchEngine, parse_query
 
 _ENGINE = None
 
@@ -40,7 +40,7 @@ def test_search_filters_and_order():
 
 
 def test_relaxed_and_empty():
-    assert engine().search("red silk saree").relaxed           # no product has the three words
+    assert engine().search("red silk saree").relaxed    # no product has the three words
     empty = engine().search("xyzzy")
     assert empty.total == 0 and empty.hits == []
 
@@ -48,7 +48,7 @@ def test_relaxed_and_empty():
 def test_methods_share_the_matches():
     sets = {m: {h.pid for h in engine().search("women cotton kurta", method=m, top_k=None).hits}
             for m in SearchEngine.METHODS}
-    assert len({frozenset(s) for s in sets.values()}) == 1     # AND retrieval: only the order changes
+    assert len({frozenset(s) for s in sets.values()}) == 1   # AND retrieval: only the order changes
 
 
 def test_analytics_session_mission_dwell():
